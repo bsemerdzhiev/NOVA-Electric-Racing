@@ -3,6 +3,7 @@
 #include "inverter_broadcast_parse.hpp"
 #include "inverter_command.hpp"
 #include "peripheral_controller.hpp"
+#include "telemetry.h"
 #include "zephyr/device.h"
 #include "zephyr/devicetree.h"
 #include "zephyr/drivers/can.h"
@@ -47,6 +48,9 @@ void CAN_Parse_Thread(void *p1, void *p2, void *p3) {
         LOG_ERR("Could not send a state transition message in time!");
       }
 
+      Telemetry_Set_VSM_State(uint8_t(parsed_internal_state.vsm_state));
+      Telemetry_Set_Inverter_Enable(parsed_internal_state.inverter_enable_state);
+
 #ifdef STATUS_DBG
 
       for (const auto &x : vsm_state_info_table) {
@@ -65,6 +69,8 @@ void CAN_Parse_Thread(void *p1, void *p2, void *p3) {
       Fault_Codes fault_codes = Parse_Fault_Codes(item.data);
 
       size_t err_size = Check_Fault_Codes(fault_codes);
+
+      Telemetry_Set_Fault_Codes(fault_codes.mask);
 
       if (err_size) {
         // enableFaultsLed();
@@ -86,12 +92,19 @@ void CAN_Parse_Thread(void *p1, void *p2, void *p3) {
     case CANMessageTypes::MOTOR_POSITION_INFORMATION: {
       Motor_Position_Information motor_position_information =
           Parse_Motor_Position_Information(item.data);
+
+      Telemetry_Set_Motor_Speed(motor_position_information.motor_speed);
+      Telemetry_Set_Motor_Angle(motor_position_information.motor_angle);
+
       break;
     }
     case CANMessageTypes::VOLTAGE_INFORMATION: {
 
       Voltage_Information voltage_information =
           Parse_Voltage_Information(item.data);
+
+        Telemetry_Set_Voltage(voltage_information.dc_bus_voltage,
+                              voltage_information.output_voltage);
 
 #ifdef VOLTAGE_DBG
       LOG_INF("Voltage Information: DC BUS Voltage: %d, Output Voltage: %d",
